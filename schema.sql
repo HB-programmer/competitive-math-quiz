@@ -1,0 +1,16 @@
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  username VARCHAR(50) UNIQUE NOT NULL,
+  total_wins INTEGER DEFAULT 0,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS questions (
+  id SERIAL PRIMARY KEY,
+  expression VARCHAR(255) NOT NULL,
+  answer DECIMAL(10,4) NOT NULL,
+  status VARCHAR(10) DEFAULT 'active',
+  winner_id INTEGER REFERENCES users(id) NULL,
+  created_at TIMESTAMP DEFAULT NOW(),
+  closed_at TIMESTAMP NULL
+);

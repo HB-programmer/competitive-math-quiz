@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Math Quiz</title>
+  <style>
+    :root {
+      --bg: #0f0f0f;
+      --card: #1a1a1a;
+      --accent: #6366f1;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --success: #16a34a;
+      --warn: #f59e0b;
+      --border: #2a2a2a;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 600px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    h1 {
+      font-size: 2.4rem;
+      margin: 0 0 8px 0;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      margin-bottom: 24px;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #111;
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+      margin-bottom: 12px;
+    }
+
+    button {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .players {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      display: inline-block;
+    }
+
+    .question {
+      font-size: 3rem;
+      text-align: center;
+      padding: 24px;
+      margin: 12px 0;
+      border-radius: 16px;
+      background: #111;
+      border: 1px solid var(--border);
+    }
+
+    .status {
+      text-align: center;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .result {
+      margin-top: 12px;
+      text-align: center;
+      min-height: 24px;
+    }
+
+    .banner {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    .banner.success {
+      background: rgba(34, 197, 94, 0.2);
+      color: #86efac;
+      border: 1px solid #22c55e;
+    }
+
+    .banner.warn {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fde68a;
+      border: 1px solid #f59e0b;
+    }
+
+    .link {
+      margin-top: 16px;
+      text-align: center;
+      color: var(--accent);
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 10;
+    }
+
+    .modal-content {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    @media (max-width: 600px) {
+      .question {
+        font-size: 2.2rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useEffect, useMemo, useRef, useState } = React;
+
+    function App() {
+      const socketRef = useRef(null);
+      const currentUserRef = useRef(null);
+      const [currentUser, setCurrentUser] = useState(null);
+      const [currentQuestion, setCurrentQuestion] = useState(null);
+      const [questionStartedAt, setQuestionStartedAt] = useState(null);
+      const [playerCount, setPlayerCount] = useState(0);
+      const [gameState, setGameState] = useState('joining');
+
+      const [usernameInput, setUsernameInput] = useState('');
+      const [answerInput, setAnswerInput] = useState('');
+      const [submitDisabled, setSubmitDisabled] = useState(false);
+      const [inputDisabled, setInputDisabled] = useState(false);
+
+      const [resultMessage, setResultMessage] = useState('');
+      const [resultColor, setResultColor] = useState('inherit');
+
+      const [bannerMessage, setBannerMessage] = useState('');
+      const [bannerType, setBannerType] = useState('');
+
+      const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+      const [leaderboardData, setLeaderboardData] = useState([]);
+      const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+      const [leaderboardError, setLeaderboardError] = useState('');
+
+      useEffect(() => {
+        const socket = io({ transports: ['websocket', 'polling'] });
+        socketRef.current = socket;
+
+        socket.on('joined', (data) => {
+          currentUserRef.current = data;
+          setCurrentUser(data);
+          setGameState('playing');
+          setResultMessage('');
+          setResultColor('inherit');
+          setLeaderboardOpen(false);
+        });
+
+        socket.on('question_update', (data) => {
+          setCurrentQuestion(data);
+          setQuestionStartedAt(Date.now());
+          setResultMessage('');
+          setResultColor('inherit');
+          setBannerMessage('');
+          setBannerType('');
+          setAnswerInput('');
+          setInputDisabled(false);
+          setSubmitDisabled(false);
+        });
+
+        socket.on('winner_declared', (data) => {
+          const user = currentUserRef.current;
+          if (!user) return;
+          const youWon = data.username === user.username;
+          if (youWon) {
+            setBannerMessage(`You won in ${Math.round(data.solveTimeMs)}ms!`);
+            setBannerType('success');
+          } else {
+            setBannerMessage(`${data.username} won in ${Math.round(data.solveTimeMs)}ms`);
+            setBannerType('warn');
+          }
+          setSubmitDisabled(true);
+        });
+
+        socket.on('answer_result', (data) => {
+          if (data.correct) {
+            setResultMessage(data.message);
+            setResultColor('#86efac');
+            setInputDisabled(true);
+            setSubmitDisabled(true);
+          } else {
+            setResultMessage(data.message);
+            setResultColor('#fca5a5');
+            setInputDisabled(false);
+            setSubmitDisabled(false);
+          }
+        });
+
+        socket.on('player_count', (data) => {
+          setPlayerCount(data.count || 0);
+        });
+
+        socket.on('error', (data) => {
+          setResultMessage(data.message || 'An error occurred');
+          setResultColor('#fca5a5');
+        });
+
+        return () => {
+          socket.disconnect();
+        };
+      }, []);
+
+      useEffect(() => {
+        function handleKeyDown(event) {
+          if (event.key === 'Escape') {
+            setLeaderboardOpen(false);
+          }
+        }
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+      }, []);
+
+      const welcomeText = useMemo(() => {
+        if (!currentUser) return 'Welcome!';
+        return `Welcome, ${currentUser.username}!`;
+      }, [currentUser]);
+
+      const joinQuiz = () => {
+        const username = usernameInput.trim();
+        if (!username) {
+          setResultMessage('Please enter a username.');
+          setResultColor('#fca5a5');
+          return;
+        }
+        if (!socketRef.current) return;
+        socketRef.current.emit('join_quiz', { username });
+      };
+
+      const submitAnswer = () => {
+        if (!currentQuestion) {
+          setResultMessage('No active question yet.');
+          setResultColor('#fca5a5');
+          return;
+        }
+        const value = String(answerInput).trim();
+        if (!value) {
+          setResultMessage('Please enter an answer.');
+          setResultColor('#fca5a5');
+          return;
+        }
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed)) {
+          setResultMessage('Please enter a valid number.');
+          setResultColor('#fca5a5');
+          return;
+        }
+        setSubmitDisabled(true);
+        socketRef.current.emit('submit_answer', {
+          questionId: currentQuestion.id,
+          answer: parsed,
+          questionStartedAt
+        });
+      };
+
+      const openLeaderboard = async () => {
+        setLeaderboardOpen(true);
+        setLeaderboardLoading(true);
+        setLeaderboardError('');
+        setLeaderboardData([]);
+        try {
+          const res = await fetch('/api/leaderboard');
+          const data = await res.json();
+          setLeaderboardData(Array.isArray(data) ? data : []);
+        } catch (err) {
+          setLeaderboardError('Failed to load leaderboard');
+        } finally {
+          setLeaderboardLoading(false);
+        }
+      };
+
+      const closeLeaderboard = () => setLeaderboardOpen(false);
+
+      return (
+        <div className="container">
+          {gameState === 'joining' && (
+            <div className="card">
+              <h1>⚡ Math Quiz</h1>
+              <div className="subtitle">First to answer wins the round</div>
+              <input
+                type="text"
+                placeholder="Enter username"
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+              />
+              <button onClick={joinQuiz}>Join Game</button>
+              <div className="subtitle" style={{ marginTop: '12px' }}>
+                Player count shown after joining
+              </div>
+              <div className="result" style={{ color: resultColor }}>{resultMessage}</div>
+            </div>
+          )}
+
+          {gameState === 'playing' && (
+            <div className="card">
+              <div className="topbar">
+                <div>⚡ Math Quiz</div>
+                <div className="players"><span className="dot"></span><span>{playerCount}</span> players online</div>
+              </div>
+              <div className="subtitle">{welcomeText}</div>
+              <div className="question">{currentQuestion ? currentQuestion.expression : '--'}</div>
+              <div className="status">Be the first to answer!</div>
+              <input
+                type="number"
+                placeholder="Your answer"
+                value={answerInput}
+                onChange={(e) => setAnswerInput(e.target.value)}
+                disabled={inputDisabled}
+              />
+              <button onClick={submitAnswer} disabled={submitDisabled}>Submit Answer</button>
+              <div className="result" style={{ color: resultColor }}>{resultMessage}</div>
+              {bannerMessage && (
+                <div className={`banner ${bannerType}`}>{bannerMessage}</div>
+              )}
+              <div className="link" onClick={openLeaderboard}>View Leaderboard</div>
+            </div>
+          )}
+
+          {leaderboardOpen && (
+            <div className="modal" onClick={closeLeaderboard}>
+              <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ fontSize: '1.2rem' }}>Leaderboard</div>
+                  <button type="button" style={{ width: 'auto', padding: '8px 12px' }} onClick={closeLeaderboard}>Close</button>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Rank</th>
+                      <th>Username</th>
+                      <th>Wins</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {leaderboardLoading && (
+                      <tr><td colSpan="3">Loading...</td></tr>
+                    )}
+                    {!leaderboardLoading && leaderboardError && (
+                      <tr><td colSpan="3">{leaderboardError}</td></tr>
+                    )}
+                    {!leaderboardLoading && !leaderboardError && leaderboardData.length === 0 && (
+                      <tr><td colSpan="3">No winners yet</td></tr>
+                    )}
+                    {!leaderboardLoading && !leaderboardError && leaderboardData.map((item, index) => {
+                      const rank = item.rank || index + 1;
+                      const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : '';
+                      return (
+                        <tr key={`${item.username}-${rank}`}>
+                          <td>{rank} {medal}</td>
+                          <td>{item.username}</td>
+                          <td>{item.total_wins}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
